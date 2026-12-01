@@ -6,9 +6,10 @@ context("005annotation_biomart.R")
 ## This I think I will change the query to a simpler, yeast dataset.
 ##testing <- load_biomart_annotations(species = "hsapiens",
 ##                                    year = "2022", month = "apr")
+fungi_host <- "eg63-fungi.ensembl.org"
 sad <- FALSE
 testing <- try(load_biomart_annotations(
-  species = "spombe", host = "nov2020-fungi.ensembl.org",
+  species = "spombe", host = fungi_host,
   trymart = "fungi_mart", trydataset = "spombe_eg_gene",
   gene_requests = c("pombase_transcript", "ensembl_gene_id", "ensembl_transcript_id",
                     "hgnc_symbol", "description", "gene_biotype"), overwrite = TRUE))
@@ -33,7 +34,7 @@ test_that("Do we receive expected output from load_biomart_annotations()?", {
 })
 
 testing <- load_biomart_go(
-  species = "spombe", host = "nov2020-fungi.ensembl.org",
+  species = "spombe", host = fungi_host,
   trymart = "fungi_mart", trydataset = "spombe_eg_gene", overwrite = TRUE)
 data <- testing[["go"]]
 expected <- 59800
@@ -42,20 +43,22 @@ test_that("Do we receive expected output from load_biomart_go()?", {
   expect_gt(actual, expected)
 })
 
-## It appears the feb 2021 archives are not responding right now.
-## I think I should spend some time and make a mirror
+## Ensembl deleted a bunch of archive servers.
+## In addition, there is no longer any scenario that I have observed in which getLDS works any longer.
+## Even the simplest queries result in 'Internal Server Error'
 testing <- try(load_biomart_orthologs(gene_ids = gene_ids, first_species = "hsapiens",
-                                      second_species = "mmusculus", year = 2021,
-                                      month = "feb"))
+                                      second_species = "mmusculus", year = 2024,
+                                      month = "may"))
 if ("try-error" %in% class(testing)) {
   testthat::skip_if(TRUE)
+} else {
+  data <- testing[["all_linked_genes"]]
+  actual <- nrow(data)
+  expected <- 23000
+  test_that("Do we get expected orthologs from load_biomart_orthologs()?", {
+    expect_gt(actual, expected)
+  })
 }
-data <- testing[["all_linked_genes"]]
-actual <- nrow(data)
-expected <- 23000
-test_that("Do we get expected orthologs from load_biomart_orthologs()?", {
-  expect_gt(actual, expected)
-})
 
 end <- as.POSIXlt(Sys.time())
 elapsed <- round(x = as.numeric(end - start))

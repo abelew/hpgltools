@@ -12,7 +12,7 @@ combine_de_tables(
   adjp = TRUE,
   includes = NULL,
   add_plots = TRUE,
-  loess = FALSE,
+  loess = TRUE,
   plot_dim = 6,
   compare_plots = TRUE,
   padj_type = "fdr",

@@ -753,7 +753,7 @@ load_biomart_orthologs <- function(gene_ids = NULL, first_species = "hsapiens",
   ## That is right, I had forgotten but it seems to me that no matter
   ## what list of genes I give this stupid thing, it returns all genes.
 
-  ## Note: As of 2018-03 getLDS is more stringent in the queries it allows.  One
+  ## Note: As of 201803 getLDS is more stringent in the queries it allows.  One
   ## must choose the same attributes from the first and second marts, otherwise
   ## it throws an error which looks like: "The query to the BioMart webservice
   ## returned an invalid result: the number of columns in the result table does
@@ -761,8 +761,11 @@ load_biomart_orthologs <- function(gene_ids = NULL, first_species = "hsapiens",
   ## mailing list."
   ## Therefore I am dropping the arguments first_attributes/second_attributes
   ## and just leaving behind 'attributes'.
-  linked_genes <- biomaRt::getLDS(attributes = attributes, values = gene_ids,
-                                  mart = first_ensembl, attributesL = attributes,
+
+  ## 202611: It seems some other change to biomart has resulted in no getLDS query
+  ## working, none of the examples nor any other query I have tried works now.
+  linked_genes <- biomaRt::getLDS(attributes = attributes, filters = "ensembl_gene_id", values = gene_ids,
+                                  mart = first_ensembl, attributesL = attributes, filtersL = "ensembl_gene_id",
                                   martL = second_ensembl)
   kept_genes <- linked_genes
   if (!is.null(gene_ids)) {
