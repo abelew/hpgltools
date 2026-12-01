@@ -573,6 +573,17 @@ renderme <- function(file, format = "html_document", overwrite = TRUE) {
   return(ret)
 }
 
+#' A little helper to reset the rownames of a df.
+#'
+#' I want to make this a little bit smart to handle df/tibble/etc.
+#' @param df Currently only a data.frame
+#' @export
+rerow <- function(df) {
+  rownames(df) <- df[["Row.names"]]
+  df[["Row.names"]] <- NULL
+  return(df)
+}
+
 #' Send the R plotter to the computer of your choice!
 #'
 #' Resets the display and xauthority variables to the new computer I am using so
