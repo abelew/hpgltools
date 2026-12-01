@@ -267,7 +267,7 @@ If this is not correctly performed, very few genes will be observed")
     message("Assay rownames is set and length: ", length(assay_rownames), ".")
     if (length(assay_rownames) == 2) {
       ## Then this is a from:to pair for a regex
-      retlist[["count_table"]][["rownames"]] <- gsub(x = retlist[["count_table"]],
+      retlist[["count_table"]][["rownames"]] <- gsub(x = retlist[["count_table"]][["rownames"]],
                                                      from = assay_rownames[1], to = assay_rownames[2])
     } else if (length(assay_rownames) == nrow(retlist[["count_table"]])) {
       message("Setting rownames to the vector of assay_rownames.")

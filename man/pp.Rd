@@ -11,7 +11,7 @@ pp(
   height = 9,
   res = 180,
   crop = FALSE,
-  old = FALSE,
+  old = TRUE,
   passthrough = TRUE,
   ...
 )

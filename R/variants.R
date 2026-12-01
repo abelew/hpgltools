@@ -1196,6 +1196,49 @@ snp_by_chr <- function(observations, chr_name = "01", limit = 1) {
   return(data_by_chr)
 }
 
+#' Create a matrix counting up the number of observed variants by sample with respect to location (gene/bin/whatever).
+#'
+#' @param exp SE containing the initial expression data
+#' @param snp_exp The result of count_snps() with positions encoded as 'chr_xxx_pos_xxx'
+snps_by_region <- function(exp, snp_exp) {
+  ## Start out by making a T/F matrix of variants per position/per sample.
+  snp_assay <- assay(snp_exp)
+  samples <- colnames(snp_assay)
+  boolean_mtrx <- matrix(data = FALSE, nrow = nrow(snp_assay), ncol = ncol(snp_assay))
+  rownames(boolean_mtrx) <- rownames(snp_assay)
+  colnames(boolean_mtrx) <- colnames(snp_assay)
+  positives <- snp_assay > 0
+  boolean_mtrx[positives] <- TRUE
+  ## Create a new, empty expression matrix.
+  exp_assay <- assay(exp)
+  observed_mtrx <- matrix(data = 0, nrow = nrow(exp_assay), ncol = ncol(exp_assay))
+  rownames(observed_mtrx) <- rownames(exp_assay)
+  colnames(observed_mtrx) <- colnames(exp_assay)
+
+  exp_info <- rowData(exp)
+  no_dashes <- gsub(x = exp_info[["seqnames"]], pattern = "\\-", replacement = "_")
+  exp_ranges <- GRanges(seqnames = no_dashes,
+                        ranges = IRanges(exp_info[["start"]], exp_info[["end"]]),
+                        strand = exp_info[["strand"]])
+                                     
+  ## Now, iterate over every sample and cross reference the observed variants from the name_gr vs. the rowData() of the SE.
+  ## whatever number pops out will be the number in the final matrix.
+  for (s in samples) {
+    candidates <- boolean_mtrx[, s]
+    observed <- names(candidates[candidates == TRUE])
+    observed_gr <- snpnames2gr(observed)
+    no_dashes <- gsub(x = seqlevels(observed_gr), pattern = "\\-", replacement = "_")
+    message("This sample has ", length(observed), " positions with variants.")
+    seqlevels(observed_gr) <- no_dashes
+    intersections <- countOverlaps(exp_ranges, observed_gr)
+    names(intersections) <- rownames(assay(exp))
+    observed_mtrx[, s] <- intersections
+  }
+  new_exp <- exp
+  assay(new_exp) <- observed_mtrx
+  return(new_exp)
+}
+
 #' Cross reference observed variants against the transcriptome annotation.
 #'
 #' This function should provide counts of how many variant positions were

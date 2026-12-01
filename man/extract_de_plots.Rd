@@ -25,7 +25,8 @@ extract_de_plots(
   loess = FALSE,
   z_lines = FALSE,
   label = 10,
-  label_column = "hgnc_symbol"
+  label_column = "hgnc_symbol",
+  label_exclude_strings = c("hypothetical")
 )
 }
 \arguments{

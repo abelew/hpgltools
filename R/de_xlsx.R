@@ -187,12 +187,13 @@ setClass("hpgltools::combine_de_tables",
 #' @export
 combine_de_tables <- function(apr, extra_annot = NULL, keepers = "all", excludes = NULL,
                               adjp = TRUE, includes = NULL,
-                              add_plots = TRUE, loess = FALSE, plot_dim = 6,
+                              add_plots = TRUE, loess = TRUE, plot_dim = 6,
                               compare_plots = TRUE, padj_type = "fdr", fancy = FALSE,
                               lfc_cutoff = 1.0, p_cutoff = 0.05,
                               excel_title = "Table SXXX: Combined Differential Expression of YYY",
                               increment_start = "SXXX", start_worksheet_num = 2,
                               rda = NULL, rda_input = FALSE, label = 10, label_column = "hgnc_symbol",
+                              label_exclude_strings = "hypothetical",
                               format_sig = 4, excel = NULL, plot_columns = 10,
                               alpha = 0.4, z = 1.5, z_lines = TRUE, wanted_genes = NULL,
                               scale_p = FALSE, bold_prefix = "deseq", bg_colors = NULL, ...) {
@@ -216,24 +217,52 @@ combine_de_tables <- function(apr, extra_annot = NULL, keepers = "all", excludes
   includes <- check_includes(apr, includes = includes)
   if (is.null(bg_colors)) {
     color_list <- list(
-      annot = "#D2F0F2",
-      basic = "#F7F6ED",
-      deseq = "#DBEBC0",
-      dream = "#F2D9C4",
-      ebseq = "#D8F2E3",
-      edger = "#F2E7C9",
-      limma = "#D0D5EF",
-      noiseq = "#F2E6E6",
-      meta = "#E8DCF2")
-    annot_fmt <- openxlsx::createStyle(fgFill = color_list[["annot"]])
-    basic_fmt <- openxlsx::createStyle(fgFill = color_list[["basic"]])
-    deseq_fmt <- openxlsx::createStyle(fgFill = color_list[["deseq"]])
-    dream_fmt <- openxlsx::createStyle(fgFill = color_list[["dream"]])
-    ebseq_fmt <- openxlsx::createStyle(fgFill = color_list[["ebseq"]])
-    edger_fmt <- openxlsx::createStyle(fgFill = color_list[["edger"]])
-    limma_fmt <- openxlsx::createStyle(fgFill = color_list[["limma"]])
-    noiseq_fmt <- openxlsx::createStyle(fgFill = color_list[["noiseq"]])
-    meta_fmt <- openxlsx::createStyle(fgFill = color_list[["meta"]])
+      "annot" = "#D2F0F2",
+      "basic" = "#F7F6ED",
+      "deseq" = "#DBEBC0",
+      "dream" = "#F2D9C4",
+      "ebseq" = "#D8F2E3",
+      "edger" = "#F2E7C9",
+      "limma" = "#D0D5EF",
+      "noiseq" = "#F2E6E6",
+      "meta" = "#E8DCF2",
+      "bg" = "gray")
+    annot_fmt <- openxlsx::createStyle(fgFill = color_list[["annot"]],
+                                       border = c("top", "bottom", "left", "right"),
+                                       borderColour = rep(color_list[["bg"]], 4),
+                                       borderStyle = "thin")
+    basic_fmt <- openxlsx::createStyle(fgFill = color_list[["basic"]],
+                                       border = c("top", "bottom", "left", "right"),
+                                       borderColour = rep(color_list[["bg"]], 4),
+                                       borderStyle = "thin")                                       
+    deseq_fmt <- openxlsx::createStyle(fgFill = color_list[["deseq"]],
+                                       border = c("top", "bottom", "left", "right"),
+                                       borderColour = rep(color_list[["bg"]], 4),
+                                       borderStyle = "thin")                                       
+    dream_fmt <- openxlsx::createStyle(fgFill = color_list[["dream"]],
+                                       border = c("top", "bottom", "left", "right"),
+                                       borderColour = rep(color_list[["bg"]], 4),
+                                       borderStyle = "thin")
+    ebseq_fmt <- openxlsx::createStyle(fgFill = color_list[["ebseq"]],
+                                       border = c("top", "bottom", "left", "right"),
+                                       borderColour = rep(color_list[["bg"]], 4),
+                                       borderStyle = "thin")
+    edger_fmt <- openxlsx::createStyle(fgFill = color_list[["edger"]],
+                                       border = c("top", "bottom", "left", "right"),
+                                       borderColour = rep(color_list[["bg"]], 4),
+                                       borderStyle = "thin")                                       
+    limma_fmt <- openxlsx::createStyle(fgFill = color_list[["limma"]],
+                                       border = c("top", "bottom", "left", "right"),
+                                       borderColour = rep(color_list[["bg"]], 4),
+                                       borderStyle = "thin")                                       
+    noiseq_fmt <- openxlsx::createStyle(fgFill = color_list[["noiseq"]],
+                                        border = c("top", "bottom", "left", "right"),
+                                        borderColour = rep(color_list[["bg"]], 4),
+                                        borderStyle = "thin")                                        
+    meta_fmt <- openxlsx::createStyle(fgFill = color_list[["meta"]],
+                                      border = c("top", "bottom", "left", "right"),
+                                      borderColour = rep(color_list[["bg"]], 4),
+                                      borderStyle = "thin")                                      
   }
 
   plot_colors <- get_colors_by_condition(apr[["input"]])
@@ -586,13 +615,16 @@ combine_extracted_plots <- function(name, combined, denominator, numerator, plot
     vol_name <- glue("{type}_vol_plots")
     p_name <- glue("{type}_p_plots")
     adjp_name <- glue("{type}_adjp_plots")
+    sankey_name <- glue("{type}_sankey_plots")
     plots[[scatter_name]] <- list()
     plots[[ma_name]] <- list()
     plots[[vol_name]] <- list()
     plots[[p_name]] <- list()
     plots[[adjp_name]] <- list()
+    plots[[sankey_name]] <- list()
     types <- c(type, types)
     ## I think I should plot the coefficient plot with the
+
     ## MA/volcano.  I am stealing the following 6 lines from the
     ## volcano/MA plotter to make pretty colors
     ## A quick short circuit for extra contrasts
@@ -651,7 +683,7 @@ combine_extracted_plots <- function(name, combined, denominator, numerator, plot
       pval_plot <- try(plot_de_pvals(combined[["data"]], type = type, p_type = "raw"),
                        silent = TRUE)
       adjpval_plot <- try(plot_de_pvals(combined[["data"]], type = type, p_type = "adj"),
-                       silent = TRUE)
+                          silent = TRUE)
       if ("try-error" %in% class(pval_plot)) {
         plots[[p_name]] <- NULL
         plots[[adjp_name]] <- NULL
@@ -659,7 +691,15 @@ combine_extracted_plots <- function(name, combined, denominator, numerator, plot
         plots[[p_name]] <- pval_plot
         plots[[adjp_name]] <- adjpval_plot
       }
-    }
+      sankey_plot <- try(plot_sankey_de(combined[["data"]], lfc = lfc_cutoff, p = p_cutoff,
+                                        lfc_column = paste0(type, "_logfc"),
+                                        p_column = paste0(type, "_adjp")))
+      if ("try-error" %in% class(sankey_plot)) {
+        plots[[sankey_name]] <- NULL
+      } else {
+        plots[[sankey_name]] <- sankey_plot
+      }
+    }      
   }
   return(plots)
 }
@@ -2640,15 +2680,20 @@ write_combined_legend <- function(wb, excel_basename, plot_dim, apr,
   if (is.null(wb)) {
     do_excel <- FALSE
   }
-  reminder_model_cond <- apr[["model_cond"]]
-  reminder_model_batch <- apr[["model_batch"]]
+  
+  reminder_model <- apr[["model_factors"]]
+  reminder_svs <- apr[["model_svs"]]
   reminder_extra <- apr[["extra_contrasts"]]
+  svs_class <- class(reminder_svs)
+  has_condition_factor <- "condition" %in% reminder_model[["factors"]]
+  has_batch_factor <- "batch" %in% reminder_model[["factors"]]
   reminder_string <- NULL
-  if (class(reminder_model_batch)[1] == "matrix") {
+  ## Odd, I thought I had a function to test for any 2d matrix-like structure
+  if ("matrix" %in% svs_class) {
     reminder_string <- "The contrasts were performed using surrogates from sva/ruv/etc."
-  } else if (isTRUE(reminder_model_batch) && isTRUE(reminder_model_cond)) {
+  } else if (isTRUE(has_condition_factor) && isTRUE(has_batch_factor)) {
     reminder_string <- "The contrasts were performed with condition and batch in the model."
-  } else if (isTRUE(reminder_model_cond)) {
+  } else if (isTRUE(has_condition_factor)) {
     reminder_string <- "The contrasts were performed with only condition in the model."
   } else {
     reminder_string <- "The contrasts were performed in a strange way, beware!"
@@ -2656,7 +2701,6 @@ write_combined_legend <- function(wb, excel_basename, plot_dim, apr,
   if (!is.null(reminder_extra)) {
     reminder_string <- glue("{reminder_string}\nThe extra contrasts are: {reminder_extra}")
   }
-
 
   ## The next large set of data.frame() calls create the first sheet, containing a legend.
   mesg("Writing a legend of columns.")
@@ -3214,6 +3258,7 @@ write_plots_de_xlsx <- function(includes, extracted, sheetname, current_row,
     vo <- paste0(type, "_vol_plots")
     pp <- paste0(type, "_p_plots")
     ap <- paste0(type, "_adjp_plots")
+    sa <- paste0(type, "_sankey")
     short <- substr(type, 0, 2)
     cap <- R.utils::capitalize(type)
     plt <- extracted[["plots"]][[sheetname]][[sc]]
@@ -3221,6 +3266,7 @@ write_plots_de_xlsx <- function(includes, extracted, sheetname, current_row,
     vol_plt <- extracted[["plots"]][[sheetname]][[vo]]
     p_plt <- extracted[["plots"]][[sheetname]][[pp]]
     adjp_plt <- extracted[["plots"]][[sheetname]][[ap]]
+    sankey_plt <- extracted[["plots"]][[sheetname]][[sa]]
     current_row <- current_row + 2
     current_column <- xls_result[["end_col"]] + 2
 
@@ -3307,6 +3353,22 @@ write_plots_de_xlsx <- function(includes, extracted, sheetname, current_row,
         current_column <- current_column + plot_columns
       }
     }
+
+    if (class(sankey_plt)[1] != "try-error" && length(sankey_plt) > 0) {
+      xl_result <- openxlsx::writeData(
+        wb = wb, sheet = sheetname, x = paste0(type, " sankey plot"),
+        startRow = current_row, startCol = current_column)
+      plotname <- paste0(short, "sankey")
+      try_sankey_result <- xlsx_insert_png(
+        sankey_plt, wb = wb, sheet = sheetname, width = plot_dim,
+        height = plot_dim, start_col = current_column, pltname = plotname,
+        savedir = excel_basename, start_row = current_row + 1)
+      if (!"try-error" %in% class(try_sankey_result)) {
+        image_files <- c(image_files, try_sankey_result[["filename"]])
+        num_plotted <- num_plotted + 1
+        current_column <- current_column + plot_columns
+      }
+    }    
 
     if (num_plotted > 0) {
       current_row <- current_row + plot_rows
@@ -3427,6 +3489,7 @@ write_venns_de_xlsx <- function(written_table, tab, wb, sheetname,
         image_files <- c(image_files, try_result[["filename"]])
       }
     }
+
     ## Plot down venns etc, so reset the column but not the rows!
     current_column <- starting_column
     current_row <- current_row + venn_rows

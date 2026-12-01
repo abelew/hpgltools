@@ -23,6 +23,7 @@ plot_ma_condition_de(
   stroke = 1,
   label = 10,
   label_column = "hgnc_symbol",
+  label_exclude_strings = c("hypothetical"),
   ...
 )
 }

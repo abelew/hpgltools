@@ -28,8 +28,6 @@ add_gc_content <- function(bsg, gr, pattern = "GC") {
 #' upstream gene.
 crossref_bins_genes <- function(bins, annotation_gff, annotation_type = "mRNA",
                                 exclude_pattern = "SCAF", window = 1000, output = NULL) {
-  bins = binned_gr
-  annotation_gff = "~/libraries/genome/gff/lpanamensis_v68.gff"
   annotation_gr <- gff2gr(annotation_gff)
   if (!is.null(annotation_type)) {
     annotation_idx <- mcols(annotation_gr)[["type"]] == annotation_type
@@ -81,7 +79,7 @@ crossref_bins_genes <- function(bins, annotation_gff, annotation_type = "mRNA",
   merged_df <- merged_df[rownames(bin_df), ]
   final_mcols[["fivep"]] <- merged_df[["ID"]]
 
-  downstream <- flank_downstream(annotation_gr, width = window)
+  downstream <- plyranges::flank_downstream(annotation_gr, width = window)
   joined_downstream <- plyranges::join_overlap_intersect(bins, downstream)
   mcols(joined_downstream) <- mcols(joined_downstream)[, c("ID")]
   colnames(mcols(joined_downstream)) <- "ID"

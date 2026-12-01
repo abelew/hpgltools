@@ -23,7 +23,7 @@ NULL
 #'  [jpg()] [bmp()]
 #' @export
 pp <- function(file, image = NA, width = 9, height = 9, res = 180, crop = FALSE,
-               old = FALSE, passthrough = TRUE,
+               old = TRUE, passthrough = TRUE,
                ...) {
   ## The following is a bit silly, I am trying to figure out under what circumstances
   ## an extra image device gets created erroneously.  Thus I added these obviously

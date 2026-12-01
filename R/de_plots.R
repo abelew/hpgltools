@@ -55,7 +55,8 @@ extract_de_plots <- function(pairwise, combined = NULL, type = NULL,
                              p_type = "adj", color_high = NULL,
                              color_low = NULL, loess = FALSE,
                              z_lines = FALSE, label = 10,
-                             label_column = "hgnc_symbol") {
+                             label_column = "hgnc_symbol",
+                             label_exclude_strings = c("hypothetical")) {
   if (is.null(type)) {
     if (grepl(pattern = "pairwise", x = class(pairwise)[1])) {
       type <- gsub(x = class(pairwise)[1], pattern = "_pairwise$", replacement = "")
@@ -105,13 +106,15 @@ extract_de_plots <- function(pairwise, combined = NULL, type = NULL,
       expr_col = expr_col, fc_col = fc_col, p_col = p_col,
       logfc = lfc_cutoff, pval = p_cutoff, invert = invert,
       color_high = color_high, color_low = color_low,
-      label = label, label_column = label_column)
+      label = label, label_column = label_column,
+      label_exclude_strings = label_exclude_strings)
     vol_material <- plot_volcano_condition_de(
       input = input, table_name = found_table,
       fc_col = fc_col, p_col = p_col,
       color_high = color_high, color_low = color_low,
       invert = invert, logfc = lfc_cutoff, pval = p_cutoff,
-      label = label, label_column = label_column)
+      label = label, label_column = label_column,
+      label_exclude_strings = label_exclude_strings)
   }
   retlist <- list(
     "coef" = coef_result,
@@ -899,7 +902,9 @@ plot_ma_condition_de <- function(input, table_name, expr_col = "logCPM",
                                  color_high = "red", color_low = "blue",
                                  pval = 0.05, alpha = 0.4, logfc = 1.0, label_numbers = TRUE,
                                  size = 2, shapes = TRUE, invert = FALSE, outline = TRUE,
-                                 stroke = 1, label = 10, label_column = "hgnc_symbol", ...) {
+                                 stroke = 1, label = 10, label_column = "hgnc_symbol",
+                                 label_exclude_strings = c("hypothetical"),
+                                 ...) {
   ## Set up the data frame which will describe the plot
 
   ## Example caller:
@@ -1092,6 +1097,12 @@ plot_ma_condition_de <- function(input, table_name, expr_col = "logCPM",
     } else {
       stop("I do not understand this set of IDs to label.")
     }
+    if (length(label_exclude_strings) > 0) {
+      for (string in label_exclude_strings) {
+        excludes <- grepl(x = df_subset[["label"]], pattern = string)
+        df_subset[excludes, "label"] <- ''
+      }
+    }    
     plt <- plt +
       ggrepel::geom_text_repel(
         data = df_subset,
@@ -1128,26 +1139,29 @@ plot_ma_condition_de <- function(input, table_name, expr_col = "logCPM",
 #' @return A fun sankey plot!
 plot_sankey_de <- function(de_table, lfc = 1.0, p = 0.05,
                            lfc_column = "deseq_logfc", p_column = "deseq_adjp") {
-  de_table[["start"]] <- "all"
-  de_table[["lfc"]] <- "up"
-  down_idx <- de_table[[lfc_column]] < 0
-  de_table[down_idx, "lfc"] <- "down"
-  up_idx <- de_table[[lfc_column]] > lfc
-  de_table[up_idx, "lfc"] <- "sigup"
-  down_idx <- de_table[[lfc_column]] < -1.0 * lfc
-  de_table[down_idx, "lfc"] <- "sigdown"
+  ## This does not quite work yet, I need to figure out how to properly connect the nodes.
+  return(NULL)
+  working_table <- de_table[, c(lfc_column, p_column)]
+  working_table[["start"]] <- "all"
+  working_table[["lfc"]] <- "up"
+  down_idx <- working_table[[lfc_column]] < 0.0
+  working_table[down_idx, "lfc"] <- "down"
+  up_idx <- working_table[[lfc_column]] > lfc
+  working_table[up_idx, "lfc"] <- "sigup"
+  down_idx <- working_table[[lfc_column]] < -1.0 * lfc
+  working_table[down_idx, "lfc"] <- "sigdown"
 
-  de_table[["adjusted_p"]] <- "insignificant"
+  working_table[["adjusted_p"]] <- "insignificant"
   sig_idx <- de_table[[p_column]] <= p
-  de_table[sig_idx, "adjusted_p"] <- "significant"
+  working_table[sig_idx, "adjusted_p"] <- "significant"
 
-  meta <- de_table[, c("start", "lfc", "adjusted_p")]
-  meta[["lfc"]] <- factor(meta[["lfc"]], levels = c("sigup", "up", "down", "sigdown"))
-  meta[["adjusted_p"]] <- factor(meta[["adjusted_p"]], levels = c("significant", "insignificant"))
+  working_table[["start"]] <- as.factor(working_table[["start"]])
+  working_table[["lfc"]] <- factor(working_table[["lfc"]], levels = c("sigup", "up", "down", "sigdown"))
+  working_table[["adjusted_p"]] <- factor(working_table[["adjusted_p"]], levels = c("significant", "insignificant"))
 
   #  color_choices <-
-  test <- plot_meta_sankey(meta, drill_down = FALSE, factors = c("lfc", "adjusted_p"))
-  return(test[["ggplot"]])
+  test <- plot_meta_sankey(meta, drill_down = TRUE, factors = c("lfc", "adjusted_p"))
+  return(test[["plot"]])
 }
 
 #' Theresa's volcano plots are objectively nicer because they are colored by condition.
@@ -1193,6 +1207,7 @@ plot_volcano_condition_de <- function(input, table_name, alpha = 0.5,
                                       invert = FALSE, label = NULL, label_type = "text",
                                       label_column = "hgnc_symbol", label_size = 6,
                                       nudge_x = 0, nudge_y = 0,
+                                      label_exclude_strings = c("hypothetical"),
                                       ...) {
   arglist <- list(...)
   low_vert_line <- 0.0 - logfc
@@ -1357,6 +1372,12 @@ plot_volcano_condition_de <- function(input, table_name, alpha = 0.5,
       mesg("Not labelling.")
       label_type <- "none"
     }
+    if (length(label_exclude_strings) > 0) {
+      for (string in label_exclude_strings) {
+        excludes <- grepl(x = df_subset[["label"]], pattern = string)
+        df_subset[excludes, "label"] <- ''
+      }
+    }
     if (label_type == "text") {
       plt <- plt +
         ggrepel::geom_text_repel(data = df_subset, nudge_x = nudge_x, nudge_y = nudge_y,
@@ -1407,6 +1428,7 @@ setMethod(
                         size = 2, size_by = NULL, size_categories = NULL,
                         invert = FALSE, label = NULL, label_type = "text",
                         label_column = "hgnc_symbol", label_size = 6, nudge_x = 0, nudge_y = 0,
+                        label_exclude_strings = c("hypothetical"),
                         ...) {
     arglist <- list(...)
     new_input <- input[["data"]][[table_name]]
@@ -1452,6 +1474,7 @@ setMethod(
                               label = label, label_type = label_type,
                               label_column = label_column, label_size = label_size,
                               nudge_x = nudge_x, nudge_y = nudge_y,
+                              label_exclude_strings = label_exclude_strings,
                               ...)
   })
 

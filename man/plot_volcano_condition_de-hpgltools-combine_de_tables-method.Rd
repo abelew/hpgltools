@@ -31,6 +31,7 @@
   label_size = 6,
   nudge_x = 0,
   nudge_y = 0,
+  label_exclude_strings = c("hypothetical"),
   ...
 )
 }

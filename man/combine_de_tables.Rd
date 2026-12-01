@@ -26,6 +26,7 @@ combine_de_tables(
   rda_input = FALSE,
   label = 10,
   label_column = "hgnc_symbol",
+  label_exclude_strings = "hypothetical",
   format_sig = 4,
   excel = NULL,
   plot_columns = 10,

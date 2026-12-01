@@ -466,26 +466,30 @@ setMethod(
 
     interesting_fact <- as.factor(meta[[fact]])
     names(all_colors) <- rownames(colData(exp))
+    color_levels <- levels(as.factor(all_colors))
     conditions_by_sample <- conditions(exp)
-    if (is.null(levels)) {
+    condition_levels <- levels(conditions_by_sample)
+    names(color_levels) <- condition_levels
+
+    if (is.null(color_levels)) {
       condition_fact <- levels(droplevels(interesting_fact))
       colors_by_condition <- as.character(condition_fact)
       names(colors_by_condition) <- as.character(condition_fact)
     } else {
-      colors_by_condition <- as.character(levels)
-      names(colors_by_condition) <- as.character(levels)
+      colors_by_condition <- color_levels
     }
+
+    all_color_vector <- as.character(all_colors)
     for (f in seq_along(colors_by_condition)) {
-      element <- colors_by_condition[f]
+      element <- names(colors_by_condition[f])
+      element_color <- colors_by_condition[f]
       ## See if there are more than 1 color per sample type
       choice_idx <- conditions_by_sample == element
-      potential_colors <- unique(all_colors[choice_idx])
-      if (length(potential_colors) == 1) {
-        colors_by_condition[element] <- potential_colors
-      } else if (length(potential_colors) > 1) {
+      potential_colors <- unique(all_color_vector[choice_idx])
+      if (length(potential_colors) > 1) {
         warning("Condition: ", element, " has multiple colors, chosing the first.")
         colors_by_condition[element] <- potential_colors[1]
-      } else {
+      } else if (length(potential_colors) < 1) {
         warning("Condition: ", element, " has no color, setting it to red.")
         colors_by_condition[element] <- "#dd0000"
       }
