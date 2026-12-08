@@ -244,15 +244,11 @@ load_trinotate_go <- function(trinotate = "reference/trinotate.csv",
   go_table[["GO"]] <- gsub(pattern = '"', replacement = "", x = go_table[["GO"]])
 
   length_data <- expanded[, c("gene_id", "transcript_id", "length")]
-  length_table <- data.table::setDT(length_data)
-  ## From the data.table documentation:
-  ## The expression ‘.()‘ is a shorthand alias to list(); they both mean the same.
-  ## length_table <- length_table[, .(mean_gene_length = mean(length)), by=.(gene_id)]
-  length <- gene_id <- NULL
-  ## This suddenly seems only to work when evaluated manually?
-  length_table <- length_table[, list(mean_gene_length = mean(length)), by = list(gene_id)]
+  length <- gene_id <- NULL  
+  length_table <- data.table::setDT(length_data) |>
+    dplyr::group_by(gene_id) |>
+    dplyr::summarize(mean_gene_length = mean(length))
   colnames(length_table) <- c("ID", "length")
-
   retlist <- list(
       "go_data" = go_data,
       "go_table" = go_table,

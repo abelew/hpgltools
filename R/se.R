@@ -231,7 +231,6 @@ create_se <- function(metadata = NULL, gene_info = NULL, count_dataframe = NULL,
                             "scaled" = count_data[["tximport_scaled"]])
     }
     all_count_tables <- count_data[["count_table"]]
-    print(head(all_count_tables))
   } else {
     ## if all_count_tables _did_ exist, then we already had the count tables and so
     ## count_data should have them and all ids as 'kept'.
@@ -252,7 +251,6 @@ create_se <- function(metadata = NULL, gene_info = NULL, count_dataframe = NULL,
     warning("Some samples were removed when cross referencing the samples against the count data.")
   }
   sample_definitions <- sample_definitions[kept_definitions_idx, ]
-  print(head(all_count_tables))
   test_df <- as.data.frame(all_count_tables)
   count_nas <- is.na(test_df)
   if (sum(count_nas) > 0) {
@@ -534,6 +532,347 @@ create_se <- function(metadata = NULL, gene_info = NULL, count_dataframe = NULL,
   return(se)
 }
 
+#' Use create_se() as a template for creating a ranged SummarizedExperiment
+#'
+#' I want to use what I recently learned about GenomicRanges to simplify
+#' and enrich the creation of SEs.  I will start with the simplest case,
+#' I use 'species' as an identifier for a standardized set of locations for
+#' gff/fasta/genbank/etc files.  So I should trivially be able to created
+#' a ranged SE using it.
+create_ser <- function(metadata = NULL, species = NULL,
+                       sanitize_rownames = FALSE, sample_colors = NULL, 
+                       file_column = "file", file_type = NULL, id_column = NULL,
+                       handle_na = "drop", feature_type = "gene", ignore_tx_version = TRUE,
+                       savefile = NULL, low_files = FALSE, palette = "Dark2",
+                       round = FALSE, tx_gene_map = NULL,
+                       condition_column = NULL, batch_column = NULL,
+                       assay_rownames = NULL,
+                      ...) {
+  arglist <- list(...)  ## pass stuff like sep=, header=, etc here
+
+  num_digits <- options("digits")
+  if (num_digits != 7) {
+    warning("Something changed the number of significant digits from the defaults.")
+    Sys.sleep(10)
+  }
+
+  gff_file <- NULL
+  genome_file <- NULL
+  if (!is.null(species)) {
+    gff_file <- file.path(Sys.getenv("HOME"), "libraries", "genome", "gff", paste0(species, ".gff"))
+    genome_file <- file.path(Sys.getenv("HOME"), "libraries", "genome", "fasta", paste0(species, ".fasta"))
+  }
+
+  raw_seq <- Rsamtools::FaFile(genome_file)
+  seq_obj <- Biostrings::getSeq(raw_seq)
+  seq_info <- seqinfo(seq_obj)
+  ## TODO: Add a parameter to sanitize poorly formatted fasta information.
+  seqnames(seq_info) <- gsub(x = seqnames(seq_info), pattern = "^([[:alnum:]]) | .*$", replacement = "\\1", perl = TRUE)  
+  gr <- gff2gr(gff_file)
+  ## Check that the sequence lengths for the gff chromosomes get set, I think these come from
+  ## the stupid comments in the gff file which are not always (often) included.
+  na_seqlengths <- is.na(seqlengths(gr))
+  if (sum(na_seqlengths) == length(na_seqlengths)) {
+    seqlengths(gr) <- seqlengths(seq_info)
+  }
+
+  ## Since we took the gff annotation via gff2gr, that should be sufficient for the gene annotations;
+  ## then we can just merge new stuff in later.
+    
+  if (is.null(metadata)) {
+    stop("This requires some metadata at minimum.")
+  }
+
+  if ("gene_tx_map" %in% names(arglist)) {
+    message("Hey, it is tx_gene_map, not gene_tx_map!")
+    tx_gene_map <- arglist[["gene_tx_map"]]
+  }
+  if (is.null(metadata)) {
+    stop("This requires some metadata at minimum.")
+  }
+
+  ## I am learning about simplifying vs. preserving subsetting
+  ## This is a case of simplifying and I believe one which is good because I
+  ## just want the string out from my list. Lets assume that palette is in fact
+  ## an element in arglist, I really don't care that the name of the resturn is
+  ## 'palette'; I already knew that by asking for it.
+  if (is.null(title)) {
+    title <- "This is a summarized experiment."
+  }
+  if (is.null(notes)) {
+    notes <- glue("Created on {date()}.
+")
+  }
+  ## An expressionset needs to have a Biobase::annotation() in order for
+  ## GSEABase to work with it. Reading the documentation, these are primarily
+  ## used for naming the type of microarray chip used.
+  ## I do not know if any work will need to be done for a SE
+
+  if (is.null(id_column)) {
+    id_column <- "sampleid"
+  } else {
+    id_column <- tolower(id_column)
+    id_column <- gsub(pattern = "[^_[:^punct:]]", replacement = "", x = id_column, perl = TRUE)
+  }
+  ## Read in the metadata from the provided data frame, csv, or xlsx.
+  message("Reading the sample metadata.")
+  sample_definitions <- extract_metadata(metadata, id_column = id_column,
+                                         condition_column = condition_column,
+                                         batch_column = batch_column,
+                                         ...)
+
+  ## sample_definitions <- extract_metadata(metadata)
+  ## Add an explicit removal of the column named 'file' file column if the option file_column is NULL.
+  ## This is a just in case measure to avoid conflicts.
+  if (is.null(file_column)) {
+    if (!is.null(metadata[["file"]])) {
+      metadata[["previous_file_column"]] <- metadata[["file"]]
+      message("file_column is NULL, moving this column to 'previous_file_column'.")
+      metadata[["file"]] <- NULL
+    }
+  }
+  message("The sample definitions comprises: ", nrow(sample_definitions),
+          " rows(samples) and ", ncol(sample_definitions),
+          " columns(metadata fields).")
+  ## Create a matrix of counts with columns as samples and rows as genes
+  ## This may come from either a data frame/matrix, a list of files from the metadata
+  ## or it can attempt to figure out the location of the files from the sample names.
+
+  ## At this point sample_definitions$file should be filled in no matter what;
+  ## so read the files.
+  tximport_data <- NULL
+  ## The count_data list should include a set of IDs and tables which are coherent
+  ## Therefore, we will want to check in with it later.
+  ## Notably, it has slots for: 'kept_ids' which should match 1:1 with the slot 'kept_files',
+  ## 'source' which should remind us if the data came from htseq/tximport/etc.
+  ## and count_table which should have one column for every kept_id/kept_file.
+
+  ## For now, assume the file_column is always set.
+
+  files <- as.character(sample_definitions[[file_column]])
+  ids <- rownames(sample_definitions)
+  count_data <- read_counts(ids, files, file_type = file_type, tx_gene_map = tx_gene_map,
+                            ignore_tx_version = ignore_tx_version,
+                            assay_rownames = assay_rownames,
+                            ...)
+  if (count_data[["source"]] == "tximport") {
+    tximport_data <- list("raw" = count_data[["tximport"]],
+                          "scaled" = count_data[["tximport_scaled"]])
+  }
+  all_count_tables <- count_data[["count_table"]]
+
+  ## Here we will prune the metadata for any files/ids which were dropped
+  ## when reading in the count tables.
+  kept_definitions_idx <- rownames(sample_definitions) %in% count_data[["kept_ids"]]
+  if (sum(kept_definitions_idx) < length(kept_definitions_idx)) {
+    warning("Some samples were removed when cross referencing the samples against the count data.")
+  }
+  sample_definitions <- sample_definitions[kept_definitions_idx, ]
+  test_df <- as.data.frame(all_count_tables)
+  count_nas <- is.na(test_df)
+  if (sum(count_nas) > 0) {
+    warning("There are some NAs in this data, the 'handle_nas' parameter may be required.")
+  }
+  check_counts <- colSums(test_df, na.rm = TRUE)
+  
+  zero_count_samples <- check_counts == 0
+  if (sum(zero_count_samples) > 0) {
+    warning("The following samples have no counts: ", toString(names(check_counts)[zero_count_samples]))
+    message("If the handle_na parameter is 'drop', this will result in an empty dataset.")
+  }
+
+  if (handle_na == "drop") {
+    keepers <- complete.cases(all_count_tables)
+    if (sum(keepers) < nrow(all_count_tables)) {
+      message("handle_na is set to drop; this will result in the loss of ",
+              sum(!keepers), " rows.")
+      message("Set handle_na to something else to set them to 0.")
+    }
+    all_count_tables <- all_count_tables[keepers, ]
+  } else {
+    na_idx <- is.na(all_count_tables)
+    all_count_tables[na_idx] <- 0
+  }
+
+  numeric_columns <- colnames(all_count_tables) != "rownames"
+  for (col in colnames(all_count_tables)[numeric_columns]) {
+    ## Ensure there are no stupid entries like target_id est_counts
+    all_count_tables[[col]] <- as.numeric(all_count_tables[[col]])
+  }
+
+  ## While we are removing stuff...
+  ## I have had a couple data sets with incomplete counts, get rid of those rows
+  ## before moving on.
+  all_count_tables <- all_count_tables[complete.cases(all_count_tables), ]
+
+  ## Features like exon:alicethegene-1 are annoying and entirely too common in TriTrypDB data
+  if (isTRUE(sanitize_rownames)) {
+    all_count_tables[["rownames"]] <- gsub(pattern = "^exon:", replacement = "",
+                                           x = all_count_tables[["rownames"]])
+    all_count_tables[["rownames"]] <- make.names(gsub(pattern = ":\\d+", replacement = "",
+                                                      x = all_count_tables[["rownames"]]),
+                                                 unique = TRUE)
+  }
+
+  if (sum(grepl(x = all_count_tables[["rownames"]], pattern = ":")) > 0) {
+    warning("Punctuation in keys for data.tables may get changed to '.'")
+  }
+  
+  ## There is an important caveat here!!
+  ## data.table::as.data.table(stuff, keep.rownames='column') will change the
+  ## rownames to remove punctuation including ':'!  Which means that if I have a
+  ## rowname that looks like 'LmjF.01.0010:mRNA', it will get changed to
+  ## 'LmjF.01.0010.mRNA' Which will of course kill any downstream analyses which
+  ## depend on consistent rownames between the count table and any tximport
+  ## data, since the tximport data  will still have the ':'...
+  ## I am not certain what the best solution is, I am thinking perhaps to recast
+  ## the tximport data as a set of data tables so that whatever silly stuff it
+  ## does it will at least do consistently.  That of course will have unintended
+  ## consequences for other tools which use tximport data (DESeq2), but if my
+  ## rownames are consistent, then other problems will be easier to handle via
+  ## recasting the data to a matrix or df or whatever the downstream tool
+  ## requires.
+  ## In contrast, I can take a simpler but less transparent route and change the
+  ## rownames of all the tximport imported data to match that returned by
+  ## as.data.table().
+  if (!is.null(tximport_data[["raw"]])) {
+    rownames(tximport_data[["raw"]][["abundance"]]) <- gsub(
+      pattern = ":", replacement = "\\.",
+      x = rownames(tximport_data[["raw"]][["abundance"]]))
+    rownames(tximport_data[["raw"]][["counts"]]) <- gsub(
+      pattern = ":", replacement = "\\.",
+      x = rownames(tximport_data[["raw"]][["counts"]]))
+    rownames(tximport_data[["raw"]][["length"]]) <- gsub(
+      pattern = ":", replacement = "\\.",
+      x = rownames(tximport_data[["raw"]][["length"]]))
+  }
+  if (!is.null(tximport_data[["scaled"]])) {
+    rownames(tximport_data[["scaled"]][["abundance"]]) <- gsub(
+      pattern = ":", replacement = "\\.",
+      x = rownames(tximport_data[["scaled"]][["abundance"]]))
+    rownames(tximport_data[["scaled"]][["counts"]]) <- gsub(
+      pattern = ":", replacement = "\\.",
+      x = rownames(tximport_data[["scaled"]][["counts"]]))
+    rownames(tximport_data[["scaled"]][["length"]]) <- gsub(
+      pattern = ":", replacement = "\\.",
+      x = rownames(tximport_data[["scaled"]][["length"]]))
+  }
+
+  ## In my current create_se, I need to ensure that the rownames() match between the gene annotations and the count tables.
+  ## If I am going to be arbitrarily loading everything from the gff, then I should be able to find the key that was used
+  ## for counting automatically -- e.g. every tag in the gff file should have a mcols() column, so I should be able to find it.
+  gene_info <- mcols(gr)
+  chosen_column <- NULL
+  ## Start out by checking the rownames
+  assay_names <- rownames(all_count_tables)
+  gr_rownames <- rownames(gene_info)
+  wanted <- nrow(all_count_tables)
+  ## A maximally successful cross reference will be when every gr rowname is in the assay.
+  found <- assay_names %in% gr_rownames
+  search_column <- TRUE  
+  if (sum(found) == wanted) {
+    chosen_column <- "row.names"
+    search_column <- FALSE
+  }
+
+  max_found <- 0
+  for (s in seq_len(ncol(gene_info))) {
+    if (isFALSE(search_column)) {
+      break
+    }
+    colname <- colnames(gene_info)[s]
+    message("Checking column: ", colname, ".")
+    test <- gene_info[[s]]
+    found <- assay_names %in% test
+    if (sum(found) == wanted) {
+      message("Column ", colname, " has every assay rowname.")
+      chosen_column <- colname
+      break
+    } else {
+      if (sum(found) > max_found) {
+        message("Column ", colname, " has more elements in the assay rownames.")
+        chosen_column <- colname
+        max_found <- sum(found)
+      }
+    }
+  }
+  ## It turns out one can only use the subset of the GR which is identical to the assay rownames.
+  ## I erroneously assumed one can use the entire thing.
+  kept_gr <- gene_info[[chosen_column]] %in% assay_names
+  gr <- gr[kept_gr]
+  rownames(mcols(gr)) <- mcols(gr)[[chosen_column]]
+  
+  ## If the user requests input of non-int counts, fix that here.
+  if (isTRUE(round)) {
+    all_count_tables <- round(all_count_tables)
+    less_than <- all_count_tables < 0
+    all_count_tables[less_than] <- 0
+  }
+  counts_and_annotations <- merge(all_count_tables, gene_info, by.x = "row.names", by.y = chosen_column, all.x = TRUE) |>
+    rerow()
+  final_counts <- counts_and_annotations[, colnames(all_count_tables)]
+  final_annotations <- counts_and_annotations[, colnames(counts_and_annotations)]
+
+  chosen_colors <- generate_se_colors(sample_definitions, sample_colors = sample_colors,
+                                      chosen_palette = palette)
+  requireNamespace("SummarizedExperiment")
+  se <- SummarizedExperiment(assays = as.matrix(final_counts),
+                             colData = sample_definitions,
+                             rowRanges = gr)
+  ## the 'state' slot in the expt is used to keep track of how the data is modified over time.
+  starting_state <- list(
+    "filter" = "raw",
+    "normalization" = "raw",
+    "conversion" = "raw",
+    "batch" = "raw",
+    "transform" = "raw")
+  metadata(se)[["state"]] <- starting_state
+  se_conditions <- sample_definitions[["condition"]]
+  names(se_conditions) <- rownames(sample_definitions)
+  se_batches <- sample_definitions[["batch"]]
+  names(se_batches) <- rownames(sample_definitions)
+  se_libsizes <- colSums(as.matrix(final_counts))
+  names(se_libsizes) <- rownames(sample_definitions)
+  metadata(se)[["libsize"]] <- se_libsizes
+
+  if (sum(se_libsizes == 0) > 0) {
+    zero_idx <- se_libsizes == 0
+    zero_samples <- names(se_libsizes)[zero_idx]
+    warning("The following samples have no counts! ", zero_samples)
+  }
+
+  ## Save the chosen colors
+  names(chosen_colors) <- rownames(sample_definitions)
+  metadata(se)[["colors"]] <- chosen_colors
+  metadata(se)[["tximport"]] <- tximport_data
+  if (is.null(study_name)) {
+    study_name <- basename(getwd())
+  }
+  ## Save an rdata file of the se.
+  if (is.null(savefile)) {
+    if ("character" %in% class(metadata)) {
+      savefile <- paste0(gsub(x = basename(metadata), pattern = "^(.*)\\..*",
+                              replacement = "\\1"), ".rda")
+    } else {
+      message("Saving the summarized experiment to 'se.rda'.")
+      savefile <- "rda/se.rda"
+      if (!file.exists("rda")) {
+        dir.create("rda")
+      }
+      if (!is.null(file_column)) {
+        savefile <- glue("rda/se_{file_column}.rda")
+      }
+    }
+  }
+  save_result <- try(save(se, file = savefile), silent = TRUE)
+  if (class(save_result) == "try-error") {
+    warning("Saving the summarized experiment object failed, perhaps you do not have permissions?")
+  }
+  message("The final summarized experiment has ", nrow(exprs(se)),
+          " rows and ", ncol(colData(se)), " columns.")
+  return(se)
+}
+
 #' Do features_greater_than() inverted!
 #'
 #' @param  ... Arguments passed to features_greather_than()
@@ -776,12 +1115,14 @@ median_by_factor <- function(data, design, fact = "condition", fun = "median") {
   mins <- data.frame("ID" = rownames(data), stringsAsFactors = FALSE)
   maxs <- data.frame("ID" = rownames(data), stringsAsFactors = FALSE)
   sums <- data.frame("ID" = rownames(data), stringsAsFactors = FALSE)
+  sds <- data.frame("ID" = rownames(data), stringsAsFactors = FALSE)
   data <- as.matrix(data)
   rownames(medians) <- rownames(data)
   rownames(cvs) <- rownames(data)
   rownames(mins) <- rownames(data)
   rownames(maxs) <- rownames(data)
   rownames(sums) <- rownames(data)
+  rownames(sds) <- rownames(sds)
   fact <- as.factor(fact)
   used_columns <- c()
   group_indexes <- list()
@@ -806,9 +1147,11 @@ median_by_factor <- function(data, design, fact = "condition", fun = "median") {
       min <- as.data.frame(data[, columns], stringsAsFactors = FALSE)
       max <- as.data.frame(data[, columns], stringsAsFactors = FALSE)
       sum <- as.data.frame(data[, columns], stringsAsFactors = FALSE)
+      sd <- as.data.frame(data[, columns], stringsAsFactors = FALSE)
     } else {
       min <- MatrixGenerics::rowMins(data[, columns], na.rm = TRUE)
       max <- MatrixGenerics::rowMaxs(data[, columns], na.rm = TRUE)
+      sd <- MatrixGenerics::rowSds(data[, columns], na.rm = TRUE)
       sum <- rowSums(data[, columns], na.rm = TRUE)
       if (fun == "median") {
         message("The factor ", type, " has ", sum(columns), " rows.")
@@ -837,6 +1180,8 @@ median_by_factor <- function(data, design, fact = "condition", fun = "median") {
     mins <- cbind(mins, min)
     maxs <- cbind(maxs, max)
     sums <- cbind(sums, sum)
+    sds <- cbind(sds, sd)    
+    
   }
   names(samples_per_condition) <- condition_names
   medians <- medians[, -1, drop = FALSE]
@@ -859,6 +1204,7 @@ median_by_factor <- function(data, design, fact = "condition", fun = "median") {
     "mins" = mins,
     "maxs" = maxs,
     "sums" = sums,
+    "sds" = sds,    
     "indexes" = group_indexes)
   return(retlist)
 }

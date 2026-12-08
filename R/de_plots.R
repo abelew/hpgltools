@@ -1564,6 +1564,43 @@ rank_order_scatter <- function(first, second = NULL, px = "deseq_adjp", py = "de
     "lfc_scatter" = lfc_scatter)
   return(retlist)
 }
+setGeneric("rank_order_scatter")
+
+#' Rank-order scatter two pairwise DE runs.
+#'
+#' This is not the best method for this function, I should write one for the result of combine_de_tables.
+#'
+#' @inherit rank_order_scatter
+#' @export
+setMethod(
+  "rank_order_scatter", signature(first = "hpgltools::all_pairwise", second = "hpgltools::all_pairwise"),
+  definition = function(first, second = NULL, px = "deseq_adjp", py = "deseq_adjp",
+                        lx = "deseq_logfc", ly = "deseq_logfc", alpha = 0.5,
+                        p_limit = 0.05,
+                        both_color = "red", first_color = "green",
+                        second_color = "blue", no_color = "black") {
+    first_method <- "deseq"
+    second_method <- "deseq"
+    lx <- "logFC"
+    ly <- "logFC"
+    px <- "adj.P.Val"
+    py <- "adj.P.Val"
+    
+    if (grepl(x = lx, pattern = ".+_logfc")) {
+      first_method <- gsub(x = lx, pattern = "^(.+)_logfc", replacement = "\\1")
+    }
+    if (grepl(x = ly, pattern = ".+_logfc")) {
+      second_method <- gsub(x = ly, pattern = "^(.+)_logfc", replacement = "\\1")
+    }    
+
+    message("Arbitrarily choosing the first table.")
+    first <- first[[first_method]][["all_tables"]][[1]]
+    second <- second[[second_method]][["all_tables"]][[1]]
+    rank_order_scatter(first = first, second = second, px = px, py = py,
+                       lx = lx, ly = ly, alpha = alpha, p_limit = p_limit,
+                       both_color = both_color, first_color = first_color,
+                       second_color = second_color, no_color = no_color)
+    })
 
 #' Given the set of significant genes from combine_de_tables(), provide a view
 #' of how many are significant up/down.

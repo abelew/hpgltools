@@ -449,8 +449,6 @@ sequential_variants <- function(snp_sets, conditions = NULL,
     }
     last_chr <- this_chr
   }
-  message("Here is a table of the variants closest together:")
-  print(head(table(position_table[["dist"]])))
 
   ## Working interactively here.
   doubles <- position_table[["dist"]] == 1
@@ -513,7 +511,6 @@ sequential_variants <- function(snp_sets, conditions = NULL,
     no_weak_idx <- grepl(pattern = "ref_(G|C)", x = rownames(remaining))
     remaining <- remaining[no_weak_idx, ]
 
-    print(head(table(position_table[["dist"]])))
     sequentials <- position_table[["dist"]] <= maximum_separation
     message("There are ", sum(sequentials), " candidate regions.")
 

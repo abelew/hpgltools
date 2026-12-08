@@ -481,3 +481,15 @@ ggcoverage_import_bw <- function(x, gr, sample_id) {
   track_df[["sampleid"]] <- names(x)
   return(track_df)
 }
+
+se2rse <- function(se, seqnames_column = "seqnames", strand_column = "strand", start_column = "start", end_column = "end") {
+  info <- rowData(se)
+  ranges <- GRanges(seqnames = info[[seqnames_column]],
+                    ranges = IRanges(info[[start_column]], info[[end_column]]),
+                    strand = info[[strand_column]])
+  rse <- SummarizedExperiment(assays = assay(se),
+                              rowRanges = ranges,
+                              rowData = rowData(se),
+                              colData = colData(se))
+  return(rse)
+}

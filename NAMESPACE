@@ -629,6 +629,7 @@ importFrom(foreach,
   "%dopar%",
   foreach
 )
+importFrom(ggplot2,ggplot)
 importFrom(grDevices,recordPlot)
 importFrom(plotly,plot_ly)
 importFrom(rlang,

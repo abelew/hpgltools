@@ -880,6 +880,7 @@ setMethod(
 #' @return Ggplot2 scatter plot.
 #' @seealso [plot_linear_scatter()] [all_pairwise()]
 #' @example inst/examples/plot_point.R
+#' @importFrom ggplot2 ggplot
 #' @export
 plot_scatter <- function(df, color = "black", xlab = NULL, xcol = NULL, ycol = NULL,
                          ylab = NULL, alpha = 0.6, size = 2) {
@@ -901,8 +902,8 @@ plot_scatter <- function(df, color = "black", xlab = NULL, xcol = NULL, ycol = N
   }
 
   df[["label"]] <- rownames(df)
-  first_vs_second <- ggplot(df, aes(x = .data[[xcol]], y = .data[[ycol]],
-                                    label = .data[["label"]])) +
+  first_vs_second <- ggplot2::ggplot(df, aes(x = .data[[xcol]], y = .data[[ycol]],
+                                             label = .data[["label"]])) +
     ggplot2::xlab(xlab) +
     ggplot2::ylab(ylab) +
     ggplot2::geom_point(colour = color, alpha = alpha, size = size) +

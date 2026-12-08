@@ -11,9 +11,12 @@ snps_vs_genes(
   end_column = "end",
   snp_name_column = "seqnames",
   observed_in = NULL,
+  intercds = FALSE,
   more_than = 0,
   chr_column = "chromosome",
-  ignore_strand = TRUE
+  ignore_strand = TRUE,
+  scaffold_exclude_string = "SCAF",
+  exclude_zeros = TRUE
 )
 }
 \arguments{

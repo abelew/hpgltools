@@ -61,6 +61,8 @@ document: roxygen vignette reference
 
 install: clean reference roxygen 
 	@echo "Performing R CMD INSTALL hpgltools."
+	which R
+	echo $R_LIBS_USER
 	@R CMD INSTALL --install-tests .
 
 install_bioconductor:

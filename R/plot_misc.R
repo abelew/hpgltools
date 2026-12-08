@@ -23,7 +23,7 @@ NULL
 #'  [jpg()] [bmp()]
 #' @export
 pp <- function(file, image = NA, width = 9, height = 9, res = 180, crop = FALSE,
-               old = TRUE, passthrough = TRUE,
+               old = TRUE, passthrough = TRUE, formats = NULL,
                ...) {
   ## The following is a bit silly, I am trying to figure out under what circumstances
   ## an extra image device gets created erroneously.  Thus I added these obviously
@@ -186,6 +186,21 @@ pp <- function(file, image = NA, width = 9, height = 9, res = 180, crop = FALSE,
   }
   return(invisible(image))
 }
+setGeneric("pp")
+
+#' Quick and easy shortcut to write multiple image types at once.
+setMethod(
+  "pp", signature(formats = "character"),
+  definition = function(file, image = NA, width = 9, height = 9, res = 180, crop = FALSE,
+                        old = TRUE, passthrough = TRUE, formats = NULL, ...) {
+    last_plot <- NULL
+    for (format in formats) {
+      output_file <- paste0(file, ".", format)
+      last_plot <- pp(file = output_file, image = image, width = width, height = height,
+                      res = res, crop = crop, old = old, passthrough = passthrough, formats = NULL, ...)
+    }
+    return(last_plot)
+  })
 
 #' Make spirographs!
 #'

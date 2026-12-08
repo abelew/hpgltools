@@ -1450,8 +1450,9 @@ snp_subset_genes <- function(exp, snp_exp, start_column = "start", end_column = 
 #' }
 #' @export
 snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = "end",
-                          snp_name_column = "seqnames", observed_in = NULL,
-                          more_than = 0, chr_column = "chromosome", ignore_strand = TRUE) {
+                          snp_name_column = "seqnames", observed_in = NULL, intercds = FALSE,
+                          more_than = 0, chr_column = "chromosome", ignore_strand = TRUE,
+                          scaffold_exclude_string = "SCAF", exclude_zeros = TRUE) {
   seqnames <- .N <- NULL  ## .N is a read-only symbol in data.table
   ## I am not sure if there is a way to programmatically use it without
   ## triggering an alert from R CMD CHECK and/or flycheck.
@@ -1464,6 +1465,19 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
   if (is.null(features[[end_column]])) {
     stop("Unable to find the ", end_column, " column in the annotation data.")
   }
+  
+  snp_positions <- snp_result[["observations"]]
+  if (!is.null(scaffold_exclude_string)) {
+    message("Excluding contigs/scaffolds with ", scaffold_exclude_string, " in their names from the annotations.")
+    exclude_idx <- grepl(x = features[[chr_column]], pattern = scaffold_exclude_string)
+    message("These comprise ", sum(exclude_idx), " annotations.")
+    features <- features[!exclude_idx, ]
+    message("Excluding contigs/scaffolds with ", scaffold_exclude_string, " in their names from the variants.")
+    exclude_idx <- grepl(x = snp_positions[["chr"]], pattern = scaffold_exclude_string)
+    message("These comprise ", sum(exclude_idx), " variants out of ", length(exclude_idx), " variants.")
+    snp_positions <- snp_positions[!exclude_idx, ]
+  }
+
   features[[start_column]] <- sm(as.numeric(features[[start_column]]))
   na_starts <- is.na(features[[start_column]])
   features <- features[!na_starts, ]
@@ -1486,6 +1500,8 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
     features, seqnames.field = chr_column,
     start.field = start_column, end.field = end_column,
     ignore.strand = ignore_strand)
+  mcols(exp_granges)[, "gene_name"] <- names(exp_granges)
+  
   ## keep.extra.columns = FALSE
   ## ignore.strand = FALSE
   ## seqinfo = NULL
@@ -1493,9 +1509,27 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
   ## start.field = "start"
   ## end.field = "end"
   ## strand.field = "strand"
+  if (isTRUE(intercds)) {
+    message("Extracting the genes after each interCDS region, this takes a while.")
+    inter_grange <- GenomicRanges::gaps(exp_granges, ignore.strand = TRUE)
+    mcols(inter_grange)[["gene_name"]] <- ""
+    for (e in seq_along(inter_grange)) {
+      elem <- inter_grange[e]
+      next_gr_start <- GenomicRanges::end(elem) + 1
+      next_gr_chr <- as.character(GenomicRanges::seqnames(elem))
+      this_chr_cds <- GenomicRanges::seqnames(exp_granges) == next_gr_chr
+      this_gr <- exp_granges[this_chr_cds]
+      next_start <- GenomicRanges::start(this_gr) == next_gr_start
+      next_gene <- this_gr[next_start]
+      next_gene_name <- names(next_gene)
+      mcols(inter_grange)[e, "gene_name"] <- next_gene_name
+    }
+    names(inter_grange) <- mcols(exp_granges)[, "gene_name"]    
+    exp_granges <- inter_grange
+  }
 
-  snp_positions <- snp_result[["observations"]]
-  observations <- data.frame()
+  ## I want an extra copy of the snp positions so that I can break it.
+  observations <- snp_positions
   if (!is.null(observed_in)) {
     observed_idx <- snp_positions[[observed_in]] > 0
     message("variants were observed at ", sum(observed_idx),
@@ -1504,6 +1538,18 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
     observations[[observed_in]] <- 0
     observations[observed_idx, observed_in] <- 1
   }
+  ## Now drop the peculiar class of positions for which no observed variant was observed in either condition.
+  if (isTRUE(exclude_zeros)) {
+    query_columns <- colnames(observations) != "chr"
+    query_df <- observations[, query_columns]
+    droppers <- rowSums(query_df) == 0
+    if (sum(droppers) > 0) {
+      keepers <- !droppers
+      message("Keeping ", sum(keepers), " out of ", length(keepers), " observed positions.")
+      observations <- observations[keepers, ]
+    }
+  }
+  
   snp_positions[[snp_name_column]] <- gsub(
     pattern = "^chr_(.+)_pos_.+_ref.+_alt.+$",
     replacement = "\\1", x = rownames(snp_positions))
@@ -1520,20 +1566,23 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
   snp_granges <- GenomicRanges::makeGRangesFromDataFrame(
     snp_positions, seqnames.field = snp_name_column,
     start.field = start_column, end.field = end_column)
+  mcols(snp_granges)[, "snp_name"] <- names(snp_granges)
 
   ## Faking out r cmd check with a couple empty variables which will be used by data.table
   ## This is how one sets the metadata for a GRanges thing.
   ## When doing mergeByOverlaps, countOverlaps, etc, this is useful.
   ## mcols(object)$column_name <- some data column
-  mcols(exp_granges)[, "gene_name"] <- names(exp_granges)
 
   ## Lets add metadata columns for each column for the medians table
   ## This will let us find the positions unique to a condition.
-  mcols(snp_granges)[, "snp_name"] <- names(snp_granges)
-  snp_columns <- colnames(snp_result[["observations"]])
+  snp_columns <- colnames(observations)
+  number_columns <- c()
   for (count in seq_along(snp_columns)) {
     colname <- snp_columns[count]
-    mcols(snp_granges)[, colname] <- snp_result[["observations"]][[colname]]
+    if (colname != "chr") {
+      number_columns <- c(number_columns, colname)
+    }
+    mcols(snp_granges)[, colname] <- observations[[colname]]
   }
   message("The snp grange data has ", length(snp_granges), " elements.")
   if (!is.null(observed_in)) {
@@ -1571,6 +1620,20 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
     IRanges::countOverlaps(query = exp_granges, subject = snp_granges,
                            type = "any", ignore.strand = ignore_strand))
 
+  counts_by_factor <- list()
+  for (fact in number_columns) {
+    keeper_rows <- mcols(snp_granges)[[fact]] > 0
+    fact_granges <- snp_granges[keeper_rows]
+    fact_by_gene_irange <- suppressWarnings(
+      IRanges::countOverlaps(query = exp_granges, subject = fact_granges,
+                             type = "any", ignore.strand = ignore_strand))
+    counts_by_factor[[fact]] <- fact_by_gene_irange
+    fact_df <- as.data.frame(fact_by_gene_irange)
+    colnames(fact_df) <- paste0(fact, "_variants")
+    features <- merge(features, fact_df, by = "row.names", all.x = TRUE) |>
+      rerow()    
+  }
+
   ## I am getting odd results using countOverlaps,
   ## lets get a second opinion using dplyr and tally()
   second_opinion <- data.frame("gene" = merged_grange[["gene_name"]],
@@ -1585,6 +1648,12 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
   count_by_gene_irange <- count_by_gene_irange[summarized_idx]
   summarized_idx <- order(count_by_gene_dplyr, decreasing = TRUE)
   count_by_gene_dplyr <- count_by_gene_dplyr[summarized_idx]
+
+  ## Give back the rowData with the number of tallied variants
+  count_irange_df <- as.data.frame(count_by_gene_irange)
+  features <- merge(features, count_irange_df, by = "row.names", all.x = TRUE) |>
+    rerow()
+  
   retlist <- list(
     "exp_granges" = exp_granges,
     "snp_granges" = snp_granges,
@@ -1592,7 +1661,8 @@ snps_vs_genes <- function(exp, snp_result, start_column = "start", end_column = 
     "merged_by_gene" = merged_grange,
     "count_by_gene" = count_by_gene_irange,
     "count_by_gene_dplyr" = count_by_gene_dplyr,
-    "summary" = summarized_by_chr)
+    "summary" = summarized_by_chr,
+    "variants_by_feature" = features)
   class(retlist) <- c("hpgltools::snps_vs_genes", "list")
   return(retlist)
 }
