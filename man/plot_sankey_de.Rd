@@ -8,8 +8,11 @@ plot_sankey_de(
   de_table,
   lfc = 1,
   p = 0.05,
+  color_choices = NULL,
+  do_p = FALSE,
   lfc_column = "deseq_logfc",
-  p_column = "deseq_adjp"
+  p_column = "deseq_p",
+  adjp_column = "deseq_adjp"
 )
 }
 \arguments{

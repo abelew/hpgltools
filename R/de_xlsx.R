@@ -302,7 +302,7 @@ combine_de_tables <- function(apr, extra_annot = NULL, keepers = "all", excludes
   ## Write the legend.
   legend <- write_combined_legend(
     wb, excel_basename, plot_dim, apr,
-    includes, padj_type, fancy = fancy)
+    includes, padj_type, fancy = fancy, excludes = excludes)
   image_files <- c(legend[["image_files"]], image_files)
   table_names <- legend[["table_names"]]
 
@@ -1215,7 +1215,11 @@ Defaulting to fdr.")
 
   ## Exclude rows based on a list of unwanted columns/strings
   if ("list" %in% class(excludes)) {
+    message("Excluding genes based on")
+    print(excludes)
+    print(nrow(comb))
     comb <- exclude_genes_from_combined_list(comb, excludes)
+    print(nrow(comb))
   } else if ("character" %in% class(excludes)) {
     keepers <- ! rownames(comb) %in% excludes
     mesg("Keeping ", sum(keepers), " genes out of ", length(rownames(comb)), ".")
@@ -1268,7 +1272,7 @@ exclude_genes_from_combined_list <- function(comb, excludes) {
       exclude <- excludes[[col]][exclude_num]
       remove_column <- comb[[col]]
       remove_idx <- grep(pattern = exclude, x = remove_column, perl = TRUE, invert = TRUE)
-      removed_num <- sum(remove_idx)
+      removed_num <- nrow(comb) - length(remove_idx)
       mesg("Removed ", removed_num, " genes using ",
            exclude, " as a string against column ", col, ".")
       comb <- comb[remove_idx, ]
@@ -2669,7 +2673,7 @@ print_ups_downs <- function(upsdowns, wb, excel_basename, according = "limma",
 #' @param padj_type P-adjustment employed.
 #' @param fancy Write fancy plots with the xlsx file?
 write_combined_legend <- function(wb, excel_basename, plot_dim, apr,
-                                  includes, padj_type, fancy = FALSE) {
+                                  includes, padj_type, fancy = FALSE, excludes = NULL) {
   ## I want to print a string reminding the user what kind of model was used in
   ## the analysis. Do that here.  Noting that if 'batch' is actually from a
   ## surrogate variable, then we will not have TRUE/FALSE but instead a matrix.
@@ -2892,6 +2896,14 @@ and is in _no_ way statistically valid, but added as a plotting conveinence.")
     xls_result <- write_xlsx(
       wb, data = legend, sheet = "legend", rownames = FALSE,
       title = full_title)
+    if (!is.null(excludes)) {
+      exclusion_statement <- openxlsx::writeData(
+        wb = wb, sheet = "legend",
+        x = paste0("Some multigene families were removed: ",
+                   toString(unlist(excludes)), "."),
+        startRow = xls_result[["end_row"]] + 1,
+        startCol = 1)
+    }
   }
 
   ## Some folks have asked for some PCA showing the before/after surrogates.

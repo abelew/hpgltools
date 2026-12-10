@@ -19,6 +19,7 @@ plot_nonzero(
   rug = TRUE,
   loess = FALSE,
   x_intercept = FALSE,
+  type = "genes",
   ...
 )
 }

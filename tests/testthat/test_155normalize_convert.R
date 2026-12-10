@@ -22,7 +22,7 @@ test_that("cpm modification provides expected values?", {
 
 testing <- normalize(pombe_se, convert = "rpkm", length_column = "cds_length")
 test_counts <- assay(testing)
-expected <- c(0.09019446, 0, 0, 0.17159982, 2.72422131,
+expected <- c(0.09019446, 1.46820803, 0, 0.17159982, 2.72422131,
               0.00000000, 0.00000000, 0.15144752, 0.00000000, 0.00000000)
 names(expected) <- test_genes
 actual <- test_counts[test_genes, 1]

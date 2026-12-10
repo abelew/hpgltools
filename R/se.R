@@ -531,6 +531,34 @@ create_se <- function(metadata = NULL, gene_info = NULL, count_dataframe = NULL,
           " rows and ", ncol(colData(se)), " columns.")
   return(se)
 }
+setGeneric("create_se")
+
+setMethod(
+  "create_se", signature = signature(metadata = "hpgltools::gather_preprocessing_metadata"),
+  definition = function(metadata = NULL, gene_info = NULL, count_dataframe = NULL,
+                        sanitize_rownames = FALSE, sample_colors = NULL, title = NULL,
+                        notes = NULL, include_type = "all", count_source = NULL,
+                        include_fasta = NULL,  include_gff = NULL,
+                        file_column = "file", file_type = NULL, id_column = NULL,
+                        handle_na = "drop", researcher = "elsayed", study_name = NULL,
+                        feature_type = "gene", ignore_tx_version = TRUE, savefile = NULL,
+                        low_files = FALSE, annotation = NULL, palette = "Dark2",
+                        round = FALSE, tx_gene_map = NULL, species = NULL,
+                        condition_column = NULL, batch_column = NULL, assay_rownames = NULL,
+                        ...) {
+    metadata <- metadata[["new_meta"]]
+    create_se(metadata = metadata, gene_info = gene_info, count_dataframe = count_dataframe,
+              sanitize_rownames = sanitize_rownames, sample_colors = sample_colors,
+              title = title, notes = notes, include_type = include_type, count_source = count_source,
+              include_fasta = include_fasta, include_gff = include_gff,
+              file_column = file_column, file_type = file_type, id_column = id_column,
+              handle_na = handle_na, researcher = researcher, study_name = study_name,
+              feature_type = feature_type, ignore_tx_version = ignore_tx_version, savefile = savefile,
+              low_files = low_files, annotation = annotation, palette = palette,
+              round = round, tx_gene_map = tx_gene_map, species = NULL,
+              condition_column = condition_column, batch_column = batch_column, assay_rownames = assay_rownames,
+              ...)
+  })
 
 #' Use create_se() as a template for creating a ranged SummarizedExperiment
 #'
@@ -845,9 +873,6 @@ create_ser <- function(metadata = NULL, species = NULL,
   names(chosen_colors) <- rownames(sample_definitions)
   metadata(se)[["colors"]] <- chosen_colors
   metadata(se)[["tximport"]] <- tximport_data
-  if (is.null(study_name)) {
-    study_name <- basename(getwd())
-  }
   ## Save an rdata file of the se.
   if (is.null(savefile)) {
     if ("character" %in% class(metadata)) {

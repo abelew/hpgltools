@@ -492,7 +492,8 @@ it may be the case that tximport failed and we need to set the colnames as per s
   return(retlist)
 }
 
-read_counts_salmon <- function(files, ids, tx_gene_map = NULL, ignore_tx_version = TRUE, txout = TRUE, remove_trailing_number = TRUE) {
+read_counts_salmon <- function(files, ids, tx_gene_map = NULL, ignore_tx_version = TRUE,
+                               txout = TRUE, remove_trailing_number = TRUE) {
   mesg("Reading salmon data with tximport.")
   retlist <- list()  
   ## This hits if we are using the salmon outputs.
@@ -505,8 +506,9 @@ read_counts_salmon <- function(files, ids, tx_gene_map = NULL, ignore_tx_version
   import <- NULL
   import_scaled <- NULL
   if (is.null(tx_gene_map)) {
-    import <- sm(tximport::tximport(files = files, type = "salmon",
-                                    txOut = txout, ignoreTxVersion = ignore_tx_version))
+    files <- as.character(files)
+    import <- tximport::tximport(files = files, type = "salmon",
+                                 txOut = txout, ignoreTxVersion = ignore_tx_version)
     import_scaled <- sm(tximport::tximport(
       files = files, type = "salmon",
       txOut = txout, countsFromAbundance = "lengthScaledTPM",
@@ -524,13 +526,14 @@ read_counts_salmon <- function(files, ids, tx_gene_map = NULL, ignore_tx_version
       files = as.character(files), type = "salmon",
       tx2gene = tx_gene_map, txOut = txout,
       ignoreTxVersion = ignore_tx_version)
+    colnames(import[["abundance"]]) <- ids
+    colnames(import[["counts"]]) <- ids
+    colnames(import[["length"]]) <- ids
+    
     ## It appears that something in tximport recently changed which causes it to no longer
     ## put the actual sampleIDs as the colnames of its return.
     ## And, since I use the count table columns as the primary arbiter of the sample IDs
     ## when merging the sample annotations (metadata) and the counts, this does not end well.
-    colnames(import[["abundance"]]) <- ids
-    colnames(import[["counts"]]) <- ids
-    colnames(import[["length"]]) <- ids
     import_scaled <- sm(tximport::tximport(
       files = files, type = "salmon", tx2gene = tx_gene_map,
       txOut = txout, countsFromAbundance = "lengthScaledTPM",
@@ -559,6 +562,7 @@ read_counts_salmon <- function(files, ids, tx_gene_map = NULL, ignore_tx_version
   }
   
   retlist[["count_table"]] <- as.data.frame(import[["counts"]])
+  colnames(retlist[["count_table"]]) <- ids
   ##retlist[["count_table"]] <- setkey(retlist[["count_table"]], rownames)
   retlist[["tximport"]] <- import
   retlist[["tximport_scaled"]] <- import_scaled

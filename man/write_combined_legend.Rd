@@ -11,7 +11,8 @@ write_combined_legend(
   apr,
   includes,
   padj_type,
-  fancy = FALSE
+  fancy = FALSE,
+  excludes = NULL
 )
 }
 \arguments{

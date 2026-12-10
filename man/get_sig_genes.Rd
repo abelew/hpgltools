@@ -15,7 +15,8 @@ get_sig_genes(
   column = "logFC",
   fold = "plusminus",
   p_column = "adj.P.Val",
-  comparison = "orequal"
+  comparison = "orequal",
+  name = NULL
 )
 }
 \arguments{

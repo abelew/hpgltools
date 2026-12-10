@@ -20,17 +20,25 @@ table <- combined[["data"]][[contrast]]
 ## Gather the pombe annotation data.
 ## pombe_orgdb <- orgdb_from_ah(species = "^Schizosaccharomyces pombe$")
 ## Here is a fallback for if/when annotationhub is not working:
-if (! "EuPathDB" %in% installed.packages()) {
-  devtools::install_github("abelew/EuPathDB", force = TRUE)
-}
-fungidb_metadata <- EuPathDB::download_eupath_metadata(webservice = "fungidb", overwrite = FALSE,
-                                                       eu_version = "46")
-pombe_entry <- EuPathDB::get_eupath_entry(species = "pombe", metadata = fungidb_metadata)
-pkgnames <- EuPathDB::get_eupath_pkgnames(entry = pombe_entry)
-if (! pkgnames[["orgdb"]] %in% installed.packages()) {
-  pombe_org <- EuPathDB::make_eupath_orgdb(entry = pombe_entry)
-}
-pombe_orgdb <- pkgnames[["orgdb"]]
+## Also the new EuPathDB does not accept the queries I was making to acquire metadata.
+#if (! "EuPathDB" %in% installed.packages()) {
+#  devtools::install_github("abelew/EuPathDB", force = TRUE)
+#}
+#fungidb_metadata <- EuPathDB::download_eupath_metadata(webservice = "fungidb", overwrite = FALSE,
+#                                                       eu_version = "46")
+#pombe_entry <- EuPathDB::get_eupath_entry(species = "pombe", metadata = fungidb_metadata)
+#pkgnames <- EuPathDB::get_eupath_pkgnames(entry = pombe_entry)
+#if (! pkgnames[["orgdb"]] %in% installed.packages()) {
+#  pombe_org <- EuPathDB::make_eupath_orgdb(entry = pombe_entry)
+#}
+#pombe_orgdb <- pkgnames[["orgdb"]]
+
+## Let us see if the makeOrgPackageFromNCBI is working better than it did in the past.
+# I seem to remember getting annoyed at its caching?
+spombe_db <- AnnotationForge::makeOrgPackageFromNCBI(
+  version = "202612", author = "abelew@umd.edu", maintainer = "abelew@umd.edu",
+  outputDir = ".", tax_id = "4896", genus = "Schizosaccharomyces", species = "pombe")
+                                    
 
 pombe_se <- make_pombe_se()
 pombe_lengths <- rowData(pombe_se)[, c("ensembl_gene_id", "cds_length")]

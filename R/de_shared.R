@@ -1824,7 +1824,7 @@ ihw_adjust <- function(de_result, pvalue_column = "pvalue", type = NULL,
 get_sig_genes <- function(table, n = NULL, z = NULL, lfc = NULL, p = NULL,
                           min_mean_assay = NULL, assay_column = "deseq_basemean",
                           column = "logFC", fold = "plusminus", p_column = "adj.P.Val",
-                          comparison = "orequal") {
+                          comparison = "orequal", name = NULL) {
   if (is.null(z) && is.null(n) && is.null(lfc) && is.null(p)) {
     mesg("No n, z, p, nor lfc provided, setting p to 0.05 and lfc to 1.0.")
     p <- 0.05
@@ -1946,12 +1946,30 @@ get_sig_genes <- function(table, n = NULL, z = NULL, lfc = NULL, p = NULL,
       down_genes <- down_genes[down_idx, ]
     }
   }
+  both <- c(rownames(up_genes), rownames(down_genes))
+  neither <- ! rownames(table) %in% both
+  neither_genes <- table[neither, ]
+  
   ret <- list(
     "up_genes" = up_genes,
-    "down_genes" = down_genes)
+    "down_genes" = down_genes,
+    "neither_genes" = neither_genes)
   return(ret)
 }
 setGeneric("get_sig_genes")
+
+setMethod(
+  "get_sig_genes", signature(table = "hpgltools::combine_de_tables"),
+  definition = function(table, n = NULL, z = NULL, lfc = NULL, p = NULL,
+                        min_mean_assay = NULL, assay_column = "deseq_basemean",
+                        column = "logFC", fold = "plusminus", p_column = "adj.P.Val",
+                        comparison = "orequal", name = NULL) {
+    table <- as.data.frame(table[["data"]][[name]])
+    get_sig_genes(table, n = n, z = z, lfc = lfc, p = p, min_mean_assay = min_mean_assay,
+                  assay_column = assay_column, column = column, fold = fold,
+                  p_column = p_column, comparison = comparison, name = name)
+  })
+
 
 #' Use get_sig_genes() on a DFrame.
 #' @inherit get_sig_genes
@@ -1961,7 +1979,7 @@ setMethod(
   definition = function(table, n = NULL, z = NULL, lfc = NULL, p = NULL,
                         min_mean_assay = NULL, assay_column = "deseq_basemean",
                         column = "logFC", fold = "plusminus", p_column = "adj.P.Val",
-                        comparison = "orequal") {
+                        comparison = "orequal", name = NULL) {
     table <- as.data.frame(table)
     get_sig_genes(table, n = n, z = z, lfc = lfc, p = p, min_mean_assay = min_mean_assay,
                   assay_column = assay_column, column = column, fold = fold,

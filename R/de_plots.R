@@ -1137,12 +1137,32 @@ plot_ma_condition_de <- function(input, table_name, expr_col = "logCPM",
 #' @param p_column Dataframe column from which to acquire the
 #'  p-values.
 #' @return A fun sankey plot!
-plot_sankey_de <- function(de_table, lfc = 1.0, p = 0.05,
-                           lfc_column = "deseq_logfc", p_column = "deseq_adjp") {
+plot_sankey_de <- function(de_table, lfc = 1.0, p = 0.05, color_choices = NULL,
+                           do_p = FALSE, lfc_column = "deseq_logfc", p_column = "deseq_p",
+                           adjp_column = "deseq_adjp") {
   ## This does not quite work yet, I need to figure out how to properly connect the nodes.
-  return(NULL)
+  ## The color choices for metadata are a list of factors containing lists of categories.
+  if (is.null(color_choices)) {
+    color_choices <- list(
+      "start" = list(
+        "every" = "#666666",
+        "not_all" = "#777777"),
+      "lfc" = list(
+        "down" = "#A6CEE3",
+        "up" = "#FDBF6F",
+        "sigup" = "#E31A1C",
+        "sigdown" = "#1F7884",
+        "zero" = "#555555"),
+      "adjp" = list(
+        "significant" = "#1F5444",
+        "insignificant" = "#444444"),
+      "p" = list(
+        "significant" = "#1F3434",
+        "insignificant" = "#333333"))
+  }
+  
   working_table <- de_table[, c(lfc_column, p_column)]
-  working_table[["start"]] <- "all"
+  working_table[["start"]] <- "every"
   working_table[["lfc"]] <- "up"
   down_idx <- working_table[[lfc_column]] < 0.0
   working_table[down_idx, "lfc"] <- "down"
@@ -1150,17 +1170,29 @@ plot_sankey_de <- function(de_table, lfc = 1.0, p = 0.05,
   working_table[up_idx, "lfc"] <- "sigup"
   down_idx <- working_table[[lfc_column]] < -1.0 * lfc
   working_table[down_idx, "lfc"] <- "sigdown"
+  zero_idx <- working_table[[lfc_column]] == 0
+  working_table[zero_idx, "lfc"] <- "zero"
 
-  working_table[["adjusted_p"]] <- "insignificant"
+  working_table[["p"]] <- "insignificant"
   sig_idx <- de_table[[p_column]] <= p
-  working_table[sig_idx, "adjusted_p"] <- "significant"
+  working_table[sig_idx, "p"] <- "significant"
+    
+  working_table[["adjp"]] <- "insignificant"
+  sig_idx <- de_table[[adjp_column]] <= p
+  working_table[sig_idx, "adjp"] <- "significant"
 
   working_table[["start"]] <- as.factor(working_table[["start"]])
-  working_table[["lfc"]] <- factor(working_table[["lfc"]], levels = c("sigup", "up", "down", "sigdown"))
-  working_table[["adjusted_p"]] <- factor(working_table[["adjusted_p"]], levels = c("significant", "insignificant"))
+  working_table[["lfc"]] <- factor(working_table[["lfc"]], levels = c("sigup", "up", "down", "sigdown", "zero"))
+  working_table[["p"]] <- factor(working_table[["p"]], levels = c("significant", "insignificant"))  
+  working_table[["adjp"]] <- factor(working_table[["adjp"]], levels = c("significant", "insignificant"))
 
+  factors <- c("start", "lfc", "adjp")
+  if (isTRUE(do_p)) {
+    factors <- c("start", "lfc", "p", "adjp")
+  }
+             
   #  color_choices <-
-  test <- plot_meta_sankey(meta, drill_down = TRUE, factors = c("lfc", "adjusted_p"))
+  test <- plot_meta_sankey(working_table, factors = factors, color_choices = color_choices)
   return(test[["plot"]])
 }
 
@@ -1206,12 +1238,19 @@ plot_volcano_condition_de <- function(input, table_name, alpha = 0.5,
                                       size = 2, size_by = NULL, size_categories = NULL,
                                       invert = FALSE, label = NULL, label_type = "text",
                                       label_column = "hgnc_symbol", label_size = 6,
-                                      nudge_x = 0, nudge_y = 0,
-                                      label_exclude_strings = c("hypothetical"),
+                                      nudge_x = 0, nudge_y = 0, max_y = NULL,
+                                      label_regexes = NULL,
+                                      label_exclude_strings = c("hypothetical", "unspecified product", "protein of unknown function"),
                                       ...) {
   arglist <- list(...)
   low_vert_line <- 0.0 - logfc
   horiz_line <- -1 * log10(pval)
+
+  if (is.null(label_regexes)) {
+    label_regexes <- list(
+      "putative" = c(", putative$", ""),
+      "paren" = c("\\(.+\\)", ""))
+  }
 
   if (! fc_col %in% colnames(input)) {
     stop("Column: ", fc_col, " is not in the table.")
@@ -1240,10 +1279,24 @@ plot_volcano_condition_de <- function(input, table_name, alpha = 0.5,
     df[["label"]] <- rownames(input)
   }
 
+  for (element in label_regexes) {
+    df[["label"]] <- gsub(x = df[["label"]], pattern = element[1], replacement = element[2])
+  }
+
   ## This might have been converted to a string
   df[["logyaxis"]] <- -1.0 * log10(as.numeric(df[["yaxis"]]))
   df[["pcut"]] <- df[["yaxis"]] <= pval
   df[["fccut"]] <- abs(df[["xaxis"]]) >= logfc
+
+  ## On occasion we get p-values which are 0 and thus send the yaxis to inf
+  ## Optionally bring them down to a sane value.
+  if (!is.null(max_y)) {
+    max_idx <- df[["logyaxis"]] > max_y
+    if (sum(max_idx) > 0) {
+      message("Pulling ", sum(max_idx), " elements down to ", max_y, ".")
+      df[max_idx, "logyaxis"] <- max_y
+    }
+  }
 
   df[["state"]] <- "insignificant"
   numerator_sig <- df[["xaxis"]] >= logfc & df[["yaxis"]] <= pval
@@ -1428,7 +1481,8 @@ setMethod(
                         size = 2, size_by = NULL, size_categories = NULL,
                         invert = FALSE, label = NULL, label_type = "text",
                         label_column = "hgnc_symbol", label_size = 6, nudge_x = 0, nudge_y = 0,
-                        label_exclude_strings = c("hypothetical"),
+                        max_y = NULL, label_regexes = NULL,
+                        label_exclude_strings = c("hypothetical", "unspecified product", "protein of unknown function"),
                         ...) {
     arglist <- list(...)
     new_input <- input[["data"]][[table_name]]
@@ -1474,6 +1528,8 @@ setMethod(
                               label = label, label_type = label_type,
                               label_column = label_column, label_size = label_size,
                               nudge_x = nudge_x, nudge_y = nudge_y,
+                              label_exclude_strings = label_exclude_strings,
+                              max_y = max_y, label_regexes = label_regexes,
                               label_exclude_strings = label_exclude_strings,
                               ...)
   })
@@ -2029,6 +2085,46 @@ upsetr_combined_de <- function(combined, according_to = "deseq",
   message(summary_string)
   print(x[["plot"]])
   return(invisible(x))
+}
+
+upsetr_de_tables <- function(first, second, fcx = "deseq_logfc", px = "deseq_adjp",
+                             fcy = "deseq_logfc", py = "deseq_adjp", lfc = 1.0, p = 0.05,
+                             first_table = NULL, second_table = NULL, n = NULL, z = NULL,
+                             min_mean_assay = NULL, assay_column = "deseq_basemean", comparison = "orequal",
+                             fold = "plusminus", scale = 2, insigx = TRUE, insigy = TRUE, ...) {
+  first_sig <- get_sig_genes(first, name = first_table, n = n, z = z, lfc = lfc, p = p,
+                             min_mean_assay = min_mean_assay, assay_column = assay_column, column = fcx,
+                             fold = fold, p_column = px)
+  second_sig <- get_sig_genes(second, name = second_table, n = n, z = z, lfc = lfc, p = p,
+                              min_mean_assay = min_mean_assay, assay_column = assay_column, column = fcy,
+                              fold = fold, p_column = py)
+
+  upsetr_list <- list()
+  first_up_name <- paste0(first_table, "_up")
+  upsetr_list[[first_up_name]] <- rownames(first_sig[["up_genes"]])
+  first_down_name <- paste0(first_table, "_down")
+  upsetr_list[[first_down_name]] <- rownames(first_sig[["down_genes"]])
+  if (isTRUE(insigx)) {
+    first_no_name <- paste0(first_table, "_neither")
+    upsetr_list[[first_no_name]] <- rownames(first_sig[["neither_genes"]])
+  }
+  second_up_name <- paste0(second_table, "_up")
+  upsetr_list[[second_up_name]] <- rownames(second_sig[["up_genes"]])
+  second_down_name <- paste0(second_table, "_down")
+  upsetr_list[[second_down_name]] <- rownames(second_sig[["down_genes"]])
+  if (isTRUE(insigy)) {
+    second_no_name <- paste0(second_table, "_neither")
+    upsetr_list[[second_no_name]] <- rownames(second_sig[["neither_genes"]])
+  }
+  sig_upset <- UpSetR::upset(UpSetR::fromList(upsetr_list),
+                             nintersects = NA, nsets = 6,
+                             text.scale = scale,
+                             ...)
+  groups <- overlap_groups(upsetr_list)
+  retlist <- list(
+    "upset" = sig_upset,
+    "groups" = groups)
+  return(retlist)
 }
 
 #' Use UpSetR to compare significant gene lists.
